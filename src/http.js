@@ -9,7 +9,11 @@ async function readBody(request) {
       for (;;) {
         const { done, value } = await reader.read(); if (done) break;
         size += value.byteLength;
-        if (size > MAX_REQUEST_BYTES) { await reader.cancel(); throw new HttpError(413, 'REQUEST_TOO_LARGE', 'Request body exceeds 1 MiB'); }
+        if (size > MAX_REQUEST_BYTES) {
+          // Cancellation is best-effort; upstream cleanup must not delay or mask the 413.
+          void reader.cancel().catch(() => {});
+          throw new HttpError(413, 'REQUEST_TOO_LARGE', 'Request body exceeds 1 MiB');
+        }
         chunks.push(Buffer.from(value));
       }
     } finally { reader.releaseLock(); }
